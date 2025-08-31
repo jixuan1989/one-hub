@@ -78,7 +78,9 @@ func GetUsersList(params *GenericParams) (*DataResult[User], error) {
 
 func GetUserById(id int, selectAll bool) (*User, error) {
 	if id == 0 {
-		return nil, errors.New("id 为空！")
+		err := errors.New("id 为空！")
+		logger.SysError("GetUserById failed: " + err.Error())
+		return nil, err
 	}
 	user := User{Id: id}
 	var err error = nil
@@ -87,45 +89,67 @@ func GetUserById(id int, selectAll bool) (*User, error) {
 	} else {
 		err = DB.Omit("password").First(&user, "id = ?", id).Error
 	}
+	if err != nil {
+		logger.SysError("GetUserById failed: " + err.Error())
+	}
 	return &user, err
 }
 
 func GetUserByTelegramId(telegramId int64) (*User, error) {
 	if telegramId == 0 {
-		return nil, errors.New("telegramId 为空！")
+		err := errors.New("telegramId 为空！")
+		logger.SysError("GetUserByTelegramId failed: " + err.Error())
+		return nil, err
 	}
 
 	var user User
 	err := DB.First(&user, "telegram_id = ?", telegramId).Error
+	if err != nil {
+		logger.SysError("GetUserByTelegramId failed: " + err.Error())
+	}
 
 	return &user, err
 }
 
 func GetUserIdByAffCode(affCode string) (int, error) {
 	if affCode == "" {
-		return 0, errors.New("affCode 为空！")
+		err := errors.New("affCode 为空！")
+		logger.SysError("GetUserIdByAffCode failed: " + err.Error())
+		return 0, err
 	}
 	var user User
 	err := DB.Select("id").First(&user, "aff_code = ?", affCode).Error
+	if err != nil {
+		logger.SysError("GetUserIdByAffCode failed: " + err.Error())
+	}
 	return user.Id, err
 }
 
 func DeleteUserById(id int) (err error) {
 	if id == 0 {
-		return errors.New("id 为空！")
+		err = errors.New("id 为空！")
+		logger.SysError("DeleteUserById failed: " + err.Error())
+		return err
 	}
 	user := User{Id: id}
-	return user.Delete()
+	err = user.Delete()
+	if err != nil {
+		logger.SysError("DeleteUserById failed: " + err.Error())
+	}
+	return err
 }
 
 func (user *User) Insert(inviterId int) error {
 	if RecordExists(&User{}, "username", user.Username, nil) {
-		return errors.New("用户名已存在！")
+		err := errors.New("用户名已存在！")
+		logger.SysError("User insert failed: " + err.Error())
+		return err
 	}
 	var err error
 	if user.Password != "" {
 		user.Password, err = common.Password2Hash(user.Password)
 		if err != nil {
+			logger.SysError("User insert failed: " + err.Error())
 			return err
 		}
 	}
@@ -135,6 +159,7 @@ func (user *User) Insert(inviterId int) error {
 	user.CreatedTime = utils.GetTimestamp()
 	result := DB.Create(user)
 	if result.Error != nil {
+		logger.SysError("User insert failed: " + result.Error.Error())
 		return result.Error
 	}
 	if config.QuotaForNewUser > 0 {
@@ -160,6 +185,7 @@ func (user *User) Update(updatePassword bool) error {
 	if updatePassword {
 		user.Password, err = common.Password2Hash(user.Password)
 		if err != nil {
+			logger.SysError("User update failed: " + err.Error())
 			return err
 		}
 	} else {
@@ -167,6 +193,9 @@ func (user *User) Update(updatePassword bool) error {
 	}
 
 	err = DB.Model(user).Omit(omitFields...).Updates(user).Error
+	if err != nil {
+		logger.SysError("User update failed: " + err.Error())
+	}
 
 	if err == nil && user.Role == config.RoleRootUser {
 		config.RootUserEmail = user.Email
@@ -181,33 +210,45 @@ func (user *User) Update(updatePassword bool) error {
 }
 
 func UpdateUser(id int, fields map[string]interface{}) error {
-	return DB.Model(&User{}).Where("id = ?", id).Updates(fields).Error
+	err := DB.Model(&User{}).Where("id = ?", id).Updates(fields).Error
+	if err != nil {
+		logger.SysError("UpdateUser failed: " + err.Error())
+	}
+	return err
 }
 
 func (user *User) Delete() error {
 	if user.Id == 0 {
-		return errors.New("id 为空！")
+		err := errors.New("id 为空！")
+		logger.SysError("User delete failed: " + err.Error())
+		return err
 	}
 
 	// 不改变当前数据库索引，通过更改用户名来删除用户
 	user.Username = user.Username + "_del_" + utils.GetRandomString(6)
 	err := user.Update(false)
 	if err != nil {
+		logger.SysError("User delete failed: " + err.Error())
 		return err
 	}
 
 	err = DB.Delete(user).Error
+	if err != nil {
+		logger.SysError("User delete failed: " + err.Error())
+	}
 	return err
 }
 
 // ValidateAndFill check password & user status
 func (user *User) ValidateAndFill() (err error) {
 	// When querying with struct, GORM will only query with non-zero fields,
-	// that means if your field’s value is 0, '', false or other zero values,
-	// it won’t be used to build query conditions
+	// that means if your field's value is 0, '', false or other zero values,
+	// it won't be used to build query conditions
 	password := user.Password
 	if user.Username == "" || password == "" {
-		return errors.New("用户名或密码为空")
+		err = errors.New("用户名或密码为空")
+		logger.SysLog("User validate and fill failed: " + err.Error())
+		return err
 	}
 	err = DB.Where("username = ?", user.Username).First(user).Error
 	if err != nil {
@@ -215,26 +256,35 @@ func (user *User) ValidateAndFill() (err error) {
 		// consider this case: a malicious user set his username as other's email
 		err := DB.Where("email = ?", user.Username).First(user).Error
 		if err != nil {
-			return errors.New("用户名或密码错误，或用户已被封禁")
+			err = errors.New("用户名或密码错误，或用户已被封禁")
+			logger.SysLog("User validate and fill failed: " + err.Error())
+			return err
 		}
 	}
 	okay := common.ValidatePasswordAndHash(password, user.Password)
 	if !okay || user.Status != config.UserStatusEnabled {
-		return errors.New("用户名或密码错误，或用户已被封禁")
+		err = errors.New("用户名或密码错误，或用户已被封禁")
+		logger.SysLog("User validate and fill failed: " + err.Error())
+		return err
 	}
 	return nil
 }
 
 func (user *User) FillUserById() error {
 	if user.Id == 0 {
-		return errors.New("id 为空！")
+		err := errors.New("id 为空！")
+		logger.SysError("FillUserById failed: " + err.Error())
+		return err
 	}
 
 	result := DB.Where(User{Id: user.Id}).First(user)
 	if result.Error != nil {
 		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return errors.New("没有找到用户！")
+			err := errors.New("没有找到用户！")
+			logger.SysError("FillUserById failed: " + err.Error())
+			return err
 		}
+		logger.SysError("FillUserById failed: " + result.Error.Error())
 		return result.Error
 	}
 	return nil
@@ -242,14 +292,19 @@ func (user *User) FillUserById() error {
 
 func (user *User) FillUserByEmail() error {
 	if user.Email == "" {
-		return errors.New("email 为空！")
+		err := errors.New("email 为空！")
+		logger.SysError("FillUserByEmail failed: " + err.Error())
+		return err
 	}
 
 	result := DB.Where(User{Email: user.Email}).First(user)
 	if result.Error != nil {
 		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
-			return errors.New("没有找到用户！")
+			err := errors.New("没有找到用户！")
+			logger.SysError("FillUserByEmail failed: " + err.Error())
+			return err
 		}
+		logger.SysError("FillUserByEmail failed: " + result.Error.Error())
 		return result.Error
 	}
 	return nil
@@ -257,42 +312,65 @@ func (user *User) FillUserByEmail() error {
 
 func (user *User) FillUserByGitHubId() error {
 	if user.GitHubId == "" {
-		return errors.New("GitHub id 为空！")
+		err := errors.New("GitHub id 为空！")
+		logger.SysError("FillUserByGitHubId failed: " + err.Error())
+		return err
 	}
-	DB.Where(User{GitHubId: user.GitHubId}).First(user)
-	return nil
+	result := DB.Where(User{GitHubId: user.GitHubId}).First(user)
+	if result.Error != nil {
+		logger.SysError("FillUserByGitHubId failed: " + result.Error.Error())
+	}
+	return result.Error
 }
 
 func (user *User) FillUserByGitHubIdNew() error {
 	if user.GitHubIdNew == 0 {
-		return errors.New("GitHub id new 为空！")
+		err := errors.New("GitHub id new 为空！")
+		logger.SysError("FillUserByGitHubIdNew failed: " + err.Error())
+		return err
 	}
-	DB.Where(User{GitHubIdNew: user.GitHubIdNew}).First(user)
-	return nil
+	result := DB.Where(User{GitHubIdNew: user.GitHubIdNew}).First(user)
+	if result.Error != nil {
+		logger.SysError("FillUserByGitHubIdNew failed: " + result.Error.Error())
+	}
+	return result.Error
 }
 
 func (user *User) FillUserByWeChatId() error {
 	if user.WeChatId == "" {
-		return errors.New("WeChat id 为空！")
+		err := errors.New("WeChat id 为空！")
+		logger.SysError("FillUserByWeChatId failed: " + err.Error())
+		return err
 	}
-	DB.Where(User{WeChatId: user.WeChatId}).First(user)
-	return nil
+	result := DB.Where(User{WeChatId: user.WeChatId}).First(user)
+	if result.Error != nil {
+		logger.SysError("FillUserByWeChatId failed: " + result.Error.Error())
+	}
+	return result.Error
 }
 
 func (user *User) FillUserByLarkId() error {
 	if user.LarkId == "" {
-		return errors.New("lark id 为空！")
+		err := errors.New("lark id 为空！")
+		logger.SysError("FillUserByLarkId failed: " + err.Error())
+		return err
 	}
-	DB.Where(User{LarkId: user.LarkId}).First(user)
-	return nil
+	result := DB.Where(User{LarkId: user.LarkId}).First(user)
+	if result.Error != nil {
+		logger.SysError("FillUserByLarkId failed: " + result.Error.Error())
+	}
+	return result.Error
 }
 
 func (user *User) FillUserByOidcId() error {
 	if user.OidcId == "" {
-		return errors.New("OIDC ID 为空！")
+		err := errors.New("OIDC ID 为空！")
+		logger.SysError("FillUserByOidcId failed: " + err.Error())
+		return err
 	}
 	err := DB.Where(User{OidcId: user.OidcId}).First(user)
 	if err != nil {
+		logger.SysError("FillUserByOidcId failed: " + err.Error.Error())
 		return err.Error
 	}
 	return nil
@@ -300,10 +378,13 @@ func (user *User) FillUserByOidcId() error {
 
 func (user *User) FillUserByUsername() error {
 	if user.Username == "" {
-		return errors.New("username 为空！")
+		err := errors.New("username 为空！")
+		logger.SysError("FillUserByUsername failed: " + err.Error())
+		return err
 	}
 	err := DB.Where(User{Username: user.Username}).First(user)
 	if err != nil {
+		logger.SysError("FillUserByUsername failed: " + err.Error.Error())
 		return err.Error
 	}
 	return nil
@@ -316,53 +397,73 @@ func FindUserByField(field string, value any) (*User, error) {
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, nil
 	}
+	
+	if err != nil {
+		logger.SysError("FindUserByField failed: " + err.Error())
+	}
 
 	return user, err
 }
 
 func IsFieldAlreadyTaken(field string, value any) bool {
 	var count int64
-	DB.Model(&User{}).Where(fmt.Sprintf("%s = ?", field), value).Limit(1).Count(&count)
+	err := DB.Model(&User{}).Where(fmt.Sprintf("%s = ?", field), value).Limit(1).Count(&count).Error
+	if err != nil {
+		logger.SysError("IsFieldAlreadyTaken failed: " + err.Error())
+	}
 	return count > 0
 }
 
 func IsUsernameAlreadyTaken(username string) bool {
-	return IsFieldAlreadyTaken("username", username)
+	result := IsFieldAlreadyTaken("username", username)
+	return result
 }
 
 func IsEmailAlreadyTaken(email string) bool {
-	return IsFieldAlreadyTaken("email", email)
+	result := IsFieldAlreadyTaken("email", email)
+	return result
 }
 
 func IsWeChatIdAlreadyTaken(wechatId string) bool {
-	return IsFieldAlreadyTaken("wechat_id", wechatId)
+	result := IsFieldAlreadyTaken("wechat_id", wechatId)
+	return result
 }
 
 func IsGitHubIdAlreadyTaken(githubId string) bool {
-	return IsFieldAlreadyTaken("github_id", githubId)
+	result := IsFieldAlreadyTaken("github_id", githubId)
+	return result
 }
 
 func IsGitHubIdNewAlreadyTaken(githubIdNew int) bool {
-	return IsFieldAlreadyTaken("github_id_new", githubIdNew)
+	result := IsFieldAlreadyTaken("github_id_new", githubIdNew)
+	return result
 }
 
 func IsLarkIdAlreadyTaken(larkId string) bool {
-	return IsFieldAlreadyTaken("lark_id", larkId)
+	result := IsFieldAlreadyTaken("lark_id", larkId)
+	return result
 }
 
 func IsTelegramIdAlreadyTaken(telegramId int64) bool {
-	return IsFieldAlreadyTaken("telegram_id", telegramId)
+	result := IsFieldAlreadyTaken("telegram_id", telegramId)
+	return result
 }
 
 func ResetUserPasswordByEmail(email string, password string) error {
 	if email == "" || password == "" {
-		return errors.New("邮箱地址或密码为空！")
+		err := errors.New("邮箱地址或密码为空！")
+		logger.SysError("ResetUserPasswordByEmail failed: " + err.Error())
+		return err
 	}
 	hashedPassword, err := common.Password2Hash(password)
 	if err != nil {
+		logger.SysError("ResetUserPasswordByEmail failed: " + err.Error())
 		return err
 	}
 	err = DB.Model(&User{}).Where("email = ?", email).Update("password", hashedPassword).Error
+	if err != nil {
+		logger.SysError("ResetUserPasswordByEmail failed: " + err.Error())
+	}
 	return err
 }
 
@@ -381,11 +482,14 @@ func IsAdmin(userId int) bool {
 
 func IsUserEnabled(userId int) (bool, error) {
 	if userId == 0 {
-		return false, errors.New("user id is empty")
+		err := errors.New("user id is empty")
+		logger.SysError("IsUserEnabled failed: " + err.Error())
+		return false, err
 	}
 	var user User
 	err := DB.Where("id = ?", userId).Select("status").Find(&user).Error
 	if err != nil {
+		logger.SysError("IsUserEnabled failed: " + err.Error())
 		return false, err
 	}
 	return user.Status == config.UserStatusEnabled, nil
@@ -406,16 +510,25 @@ func ValidateAccessToken(token string) (user *User) {
 func GetUserFields(id int, fields []string) (map[string]interface{}, error) {
 	result := make(map[string]interface{})
 	err := GetFieldsByID(&User{}, fields, id, &result)
+	if err != nil {
+		logger.SysError("GetUserFields failed: " + err.Error())
+	}
 	return result, err
 }
 
 func GetUserQuota(id int) (quota int, err error) {
 	err = DB.Model(&User{}).Where("id = ?", id).Select("quota").Find(&quota).Error
+	if err != nil {
+		logger.SysError("GetUserQuota failed: " + err.Error())
+	}
 	return quota, err
 }
 
 func GetUserUsedQuota(id int) (quota int, err error) {
 	err = DB.Model(&User{}).Where("id = ?", id).Select("used_quota").Find(&quota).Error
+	if err != nil {
+		logger.SysError("GetUserUsedQuota failed: " + err.Error())
+	}
 	return quota, err
 }
 
@@ -426,12 +539,17 @@ func GetUserGroup(id int) (group string, err error) {
 	}
 
 	err = DB.Model(&User{}).Where("id = ?", id).Select(groupCol).Find(&group).Error
+	if err != nil {
+		logger.SysError("GetUserGroup failed: " + err.Error())
+	}
 	return group, err
 }
 
 func IncreaseUserQuota(id int, quota int) (err error) {
 	if quota < 0 {
-		return errors.New("quota 不能为负数！")
+		err = errors.New("quota 不能为负数！")
+		logger.SysError("IncreaseUserQuota failed: " + err.Error())
+		return err
 	}
 	if config.BatchUpdateEnabled {
 		addNewRecord(BatchUpdateTypeUserQuota, id, quota)
@@ -442,12 +560,17 @@ func IncreaseUserQuota(id int, quota int) (err error) {
 
 func increaseUserQuota(id int, quota int) (err error) {
 	err = DB.Model(&User{}).Where("id = ?", id).Update("quota", gorm.Expr("quota + ?", quota)).Error
+	if err != nil {
+		logger.SysError("increaseUserQuota failed: " + err.Error())
+	}
 	return err
 }
 
 func DecreaseUserQuota(id int, quota int) (err error) {
 	if quota < 0 {
-		return errors.New("quota 不能为负数！")
+		err = errors.New("quota 不能为负数！")
+		logger.SysError("DecreaseUserQuota failed: " + err.Error())
+		return err
 	}
 	if config.BatchUpdateEnabled {
 		addNewRecord(BatchUpdateTypeUserQuota, id, -quota)
@@ -458,11 +581,17 @@ func DecreaseUserQuota(id int, quota int) (err error) {
 
 func decreaseUserQuota(id int, quota int) (err error) {
 	err = DB.Model(&User{}).Where("id = ?", id).Update("quota", gorm.Expr("quota - ?", quota)).Error
+	if err != nil {
+		logger.SysError("decreaseUserQuota failed: " + err.Error())
+	}
 	return err
 }
 
 func GetRootUserEmail() (email string) {
-	DB.Model(&User{}).Where("role = ?", config.RoleRootUser).Select("email").Find(&email)
+	err := DB.Model(&User{}).Where("role = ?", config.RoleRootUser).Select("email").Find(&email).Error
+	if err != nil {
+		logger.SysError("GetRootUserEmail failed: " + err.Error())
+	}
 	return email
 }
 
@@ -506,7 +635,10 @@ func updateUserRequestCount(id int, count int) {
 }
 
 func GetUsernameById(id int) (username string) {
-	DB.Model(&User{}).Where("id = ?", id).Select("username").Find(&username)
+	err := DB.Model(&User{}).Where("id = ?", id).Select("username").Find(&username).Error
+	if err != nil {
+		logger.SysError("GetUsernameById failed: " + err.Error())
+	}
 	return username
 }
 
@@ -519,6 +651,9 @@ type StatisticsUser struct {
 
 func GetStatisticsUser() (statisticsUser *StatisticsUser, err error) {
 	err = DB.Model(&User{}).Select("sum(quota) as total_quota, sum(used_quota) as total_used_quota, count(*) as total_user, count(CASE WHEN inviter_id != 0 THEN 1 END) as total_inviter_user").Scan(&statisticsUser).Error
+	if err != nil {
+		logger.SysError("GetStatisticsUser failed: " + err.Error())
+	}
 	return statisticsUser, err
 }
 
@@ -540,6 +675,9 @@ func GetUserStatisticsByPeriod(startTimestamp, endTimestamp int64) (statistics [
 		GROUP BY date
 		ORDER BY date
 	`, startTimestamp, endTimestamp).Scan(&statistics).Error
+	if err != nil {
+		logger.SysError("GetUserStatisticsByPeriod failed: " + err.Error())
+	}
 
 	return statistics, err
 }
@@ -554,8 +692,8 @@ func ChangeUserQuota(id int, quota int, isRecharge bool) (err error) {
 	}
 
 	err = DB.Model(&User{}).Where("id = ?", id).Updates(updateMap).Error
-
 	if err != nil {
+		logger.SysError("ChangeUserQuota failed: " + err.Error())
 		return err
 	}
 

@@ -17,3 +17,7 @@ dist
 test.yaml
 one-api
 _output
+package-lock.json
+pkg/
+logs/
+web/yarn.lock

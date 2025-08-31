@@ -65,7 +65,7 @@ func chooseDB() (*gorm.DB, error) {
 	if viper.IsSet("sql_dsn") {
 		dsn := viper.GetString("sql_dsn")
 		localTimezone := utils.GetLocalTimezone()
-		if strings.HasPrefix(dsn, "postgres://") {
+		if strings.HasPrefix(dsn, "postgres://") && len(dsn) > 0 {
 			// Use PostgreSQL
 			logger.SysLog("using PostgreSQL as database")
 			common.UsingPostgreSQL = true
@@ -79,14 +79,16 @@ func chooseDB() (*gorm.DB, error) {
 			})
 
 		}
-		// Use MySQL
-		logger.SysLog("using MySQL as database")
-		// mysql 时区设置
-		dsn = dsnAddArg(dsn, "loc", localTimezone)
-		// dsn = dsnAddArg(dsn, "parseTime", "true")
-		return gorm.Open(mysql.Open(dsn), &gorm.Config{
-			PrepareStmt: true, // precompile SQL
-		})
+		if len(dsn) > 0 {
+			// Use MySQL
+			logger.SysLog("using MySQL as database")
+			// mysql 时区设置
+			dsn = dsnAddArg(dsn, "loc", localTimezone)
+			// dsn = dsnAddArg(dsn, "parseTime", "true")
+			return gorm.Open(mysql.Open(dsn), &gorm.Config{
+				PrepareStmt: true, // precompile SQL
+			})
+		}
 	}
 	// Use SQLite
 	logger.SysLog("SQL_DSN not set, using SQLite as database")
