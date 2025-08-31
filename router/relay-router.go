@@ -34,7 +34,7 @@ func setOpenAIRouter(router *gin.Engine) {
 	relayV1Router.Use(middleware.RelayPanicRecover(), middleware.OpenaiAuth(), middleware.Distribute(), middleware.DynamicRedisRateLimiter())
 	{
 		relayV1Router.POST("/completions", relay.Relay)
-		relayV1Router.POST("/chat/completions", relay.Relay)
+		relayV1Router.POST("/chat/completions", relay.Relay) // 保留聊天API，其他功能可能依赖
 		relayV1Router.POST("/responses", relay.Relay)
 		// relayV1Router.POST("/edits", controller.Relay)
 		relayV1Router.POST("/images/generations", relay.Relay)
@@ -47,7 +47,7 @@ func setOpenAIRouter(router *gin.Engine) {
 		relayV1Router.POST("/audio/speech", relay.Relay)
 		relayV1Router.POST("/moderations", relay.Relay)
 		relayV1Router.POST("/rerank", relay.RelayRerank)
-		relayV1Router.GET("/realtime", relay.ChatRealtime)
+		relayV1Router.GET("/realtime", relay.ChatRealtime) // 保留实时聊天API
 
 		relayV1Router.Use(middleware.SpecifiedChannel())
 		{

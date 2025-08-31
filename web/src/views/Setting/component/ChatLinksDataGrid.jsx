@@ -156,7 +156,7 @@ const ChatLinksDataGrid = ({ links, onChange }) => {
       {
         field: 'show',
         sortable: false,
-        headerName: '是否显示在playground',
+        headerName: '是否显示在控制台', // 更新文本，移除playground引用
         flex: 1,
         minWidth: 200,
         type: 'boolean',

@@ -52,12 +52,12 @@ func (r *relayChat) setRequest() error {
 
 	r.setOriginalModel(r.chatRequest.Model)
 
-	otherArg := r.getOtherArg()
+	// otherArg := r.getOtherArg()
 
-	if otherArg == "search" {
-		handleSearch(r.c, &r.chatRequest)
-		return nil
-	}
+	// if otherArg == "search" {
+	// 	handleSearch(r.c, &r.chatRequest) // 移除搜索功能
+	// 	return nil
+	// }
 
 	return nil
 }

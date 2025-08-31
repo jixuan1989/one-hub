@@ -30,14 +30,15 @@ const QuickStartCard = () => {
   const handleClick = async (url) => {
     if (!key) {
       try {
-        const res = await API.get(`/api/token/playground`);
-        const { success, message, data } = res.data;
-        if (success) {
-          setKey(data);
-          window.open(getProcessedUrl(url, data), '_blank');
-        } else {
-          console.log('message', message);
-        }
+        // const res = await API.get(`/api/token/playground`); // 移除playground API调用
+        // const { success, message, data } = res.data;
+        // if (success) {
+        //   setKey(data);
+        //   window.open(getProcessedUrl(url, data), '_blank');
+        // } else {
+        //   console.log('message', message);
+        // }
+        console.log('聊天功能已移除');
       } catch (error) {
         console.error('Failed to get token:', error);
       }

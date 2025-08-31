@@ -28,7 +28,7 @@ import (
 func Path2Relay(c *gin.Context, path string) RelayBaseInterface {
 	var relay RelayBaseInterface
 	if strings.HasPrefix(path, "/v1/chat/completions") {
-		relay = NewRelayChat(c)
+		relay = NewRelayChat(c) // 保留聊天处理，其他功能可能依赖
 	} else if strings.HasPrefix(path, "/v1/completions") {
 		relay = NewRelayCompletions(c)
 	} else if strings.HasPrefix(path, "/v1/embeddings") {

@@ -17,7 +17,7 @@ const Home = Loadable(lazy(() => import('views/Home')));
 const About = Loadable(lazy(() => import('views/About')));
 const NotFoundView = Loadable(lazy(() => import('views/Error')));
 const Jump = Loadable(lazy(() => import('views/Jump')));
-const Playground = Loadable(lazy(() => import('views/Playground')));
+// const Playground = Loadable(lazy(() => import('views/Playground'))); // 移除聊天页面
 const ModelPrice = Loadable(lazy(() => import('views/ModelPrice')));
 
 const WithMargins = ({ children }) => (
@@ -81,10 +81,6 @@ const OtherRoutes = {
     {
       path: '/jump',
       element: <Jump />
-    },
-    {
-      path: '/playground',
-      element: <Playground />
     },
     {
       path: '/price',
